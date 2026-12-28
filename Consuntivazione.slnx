@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Consuntivazione.Cli/Consuntivazione.Cli.csproj" />
+    <Project Path="src/Consuntivazione.Core/Consuntivazione.Core.csproj" />
+  </Folder>
+</Solution>
