@@ -1,4 +1,4 @@
-namespace Consuntivazione.Core;
+namespace Planet.Consuntivazione.Activities;
 
 /// <summary>
 /// One thing that happened, from any source. Every collector emits this shape

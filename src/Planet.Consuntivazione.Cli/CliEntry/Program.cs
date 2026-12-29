@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using System.Text.Json;
-using Consuntivazione.Core;
+using Planet.Consuntivazione.Activities;
+using Planet.Consuntivazione.Collectors;
 
 // Usage: Consuntivazione.Cli [--from yyyy-MM-dd] [--to yyyy-MM-dd]
 // Defaults to the current week, Monday 00:00 local time up to now.

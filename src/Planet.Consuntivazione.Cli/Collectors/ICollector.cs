@@ -1,4 +1,6 @@
-namespace Consuntivazione.Core;
+using Planet.Consuntivazione.Activities;
+
+namespace Planet.Consuntivazione.Collectors;
 
 /// <summary>Reads one source and returns what happened in a time range.</summary>
 public interface ICollector

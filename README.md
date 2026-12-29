@@ -45,6 +45,7 @@ Needed back: application (client) ID and tenant ID.
 
 ## Todo
 
+- [x] Remove/rename `Consuntivazione.Core`: "Core" says nothing, projects need names that say what they hold
 - [ ] Send the Entra app request to the admin
 - [ ] ATG collector (needs folder path + sample)
 - [ ] `gh auth login`, then GitHub collector
