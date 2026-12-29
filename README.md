@@ -7,14 +7,17 @@ Collects what I did in a week from several services into one timeline, to:
 
 ## Layout
 
-- `src/Consuntivazione.Core` — `ActivityRecord` (the shape every source emits) and `ICollector`.
-- `src/Consuntivazione.Cli` — console: runs all collectors over a date range, prints one JSON record per line.
+One project, `src/Planet.Consuntivazione.Cli`, root namespace `Planet.Consuntivazione`, one folder per concern:
+
+- `Activities/` — `ActivityRecord`, the shape every source emits.
+- `Collectors/` — `ICollector`; each source's collector goes here.
+- `CliEntry/` — `Program.cs`: runs all collectors over a date range, prints one JSON record per line.
 
 ```
-dotnet run --project src/Consuntivazione.Cli -- --from 2026-12-21 --to 2026-12-27
+dotnet run --project src/Planet.Consuntivazione.Cli -- --from 2026-12-21 --to 2026-12-27
 ```
 
-No arguments = current week from Monday. Collectors are registered in `Program.cs` (none yet).
+No arguments = current week from Monday. Collectors are registered in `CliEntry/Program.cs` (none yet).
 
 ## Sources
 

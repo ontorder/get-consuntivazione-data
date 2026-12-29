@@ -22,10 +22,12 @@ for (var i = 0; i < args.Length; i++)
         case "--from" when i + 1 < args.Length:
             from = ParseDay(args[++i]);
             break;
+
         case "--to" when i + 1 < args.Length:
             // --to is inclusive of the named day.
             to = ParseDay(args[++i]).AddDays(1);
             break;
+
         default:
             Console.Error.WriteLine($"Unknown or incomplete argument: {args[i]}");
             Console.Error.WriteLine("Usage: Consuntivazione.Cli [--from yyyy-MM-dd] [--to yyyy-MM-dd]");
