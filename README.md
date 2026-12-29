@@ -17,7 +17,7 @@ One project, `src/Planet.Consuntivazione.Cli`, root namespace `Planet.Consuntiva
 dotnet run --project src/Planet.Consuntivazione.Cli -- --from 2026-12-21 --to 2026-12-27
 ```
 
-No arguments = current week from Monday. Collectors are registered in `CliEntry/Program.cs` (none yet).
+No arguments = current week from Monday. Collectors are registered in `CliEntry/Program.cs` (Kimai so far).
 
 ## Sources
 
@@ -25,7 +25,7 @@ No arguments = current week from Monday. Collectors are registered in `CliEntry/
 |---|---|---|---|
 | ATG | Read XML directly: `<record from to>notes</record>`, one file per category, file name = category id | Folder path, a sample file (timestamp format) | todo |
 | GitHub (Planetsite org) | GraphQL `contributionsCollection` + search: commits, issues, PRs, discussions | `gh auth login` or a token | todo |
-| Kimai (intranet.planetsite.it) | REST API: read timesheets, later `PATCH` description | API token in `KIMAI_TOKEN`, base URL | todo |
+| Kimai (intranet.planetsite.it) | REST API: read timesheets, later `PATCH` description | `secrets/kimai.json` (`apikey`, `url`) | reading works; writing todo |
 | Outlook | Microsoft Graph: sent mail, `calendarView` | Entra app (below) | blocked on admin |
 | Teams | Graph: chats (`Chat.Read`), channels (`ChannelMessage.Read.All`) | Entra app | blocked on admin |
 | SharePoint (sites/Streaming) | Graph search for files I modified + version history. No alerts / Power Automate | Entra app | blocked on admin |
@@ -52,7 +52,7 @@ Needed back: application (client) ID and tenant ID.
 - [ ] Send the Entra app request to the admin
 - [ ] ATG collector (needs folder path + sample)
 - [ ] `gh auth login`, then GitHub collector
-- [ ] Set `KIMAI_TOKEN`, confirm API base URL, then Kimai collector (read only)
+- [x] Kimai collector, read only (`Collectors/Kimai`, config in `secrets/kimai.json`, API description in `secrets/swagger.json`)
 - [ ] Weekly report: merge timeline, group by day and category
 - [ ] Hours check: ATG vs Kimai per day
 - [ ] Graph sign-in (MSAL), then Outlook, Teams, SharePoint, Excel collectors

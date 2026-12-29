@@ -2,13 +2,14 @@
 using System.Text.Json;
 using Planet.Consuntivazione.Activities;
 using Planet.Consuntivazione.Collectors;
+using Planet.Consuntivazione.Collectors.Kimai;
 
 // Usage: Consuntivazione.Cli [--from yyyy-MM-dd] [--to yyyy-MM-dd]
 // Defaults to the current week, Monday 00:00 local time up to now.
 // Writes one JSON record per line to stdout, ordered by start time.
 
 // Collectors get registered here as they are written.
-ICollector[] collectors = [];
+ICollector[] collectors = [new KimaiCollector()];
 
 var now = DateTimeOffset.Now;
 var daysSinceMonday = ((int)now.DayOfWeek + 6) % 7;
