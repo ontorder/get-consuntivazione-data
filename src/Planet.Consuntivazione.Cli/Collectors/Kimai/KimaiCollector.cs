@@ -16,7 +16,9 @@ public sealed class KimaiCollector : ICollector
         Converters = { new KimaiDateTimeConverter() },
     };
 
-    public string Name => "kimai";
+    public const string SourceName = "kimai";
+
+    public string Name => SourceName;
 
     public async IAsyncEnumerable<ActivityRecord> CollectAsync(
         DateTimeOffset from,

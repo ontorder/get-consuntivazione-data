@@ -44,6 +44,7 @@ Delegated Microsoft Graph permissions, with admin consent:
 - `Chat.Read`
 - `Team.ReadBasic.All`, `Channel.ReadBasic.All` (list my teams and their channels)
 - `ChannelMessage.Read.All`
+- `Tasks.Read` (Planner tasks)
 
 The tenant blocks user consent, so the admin must "Grant admin consent" for the whole list.
 The app must have no application permissions and needs no client secret.
@@ -58,7 +59,10 @@ Needed back: application (client) ID and tenant ID.
 - [ ] `gh auth login`, then GitHub collector
 - [x] Kimai collector, read only (`Collectors/Kimai`, config in `secrets/kimai.json`, API description in `secrets/swagger.json`)
 - [ ] Weekly report: merge timeline, group by day and category
-- [ ] Hours check: ATG vs Kimai per day
+- [x] Hours table: `--hours` prints per-day ATG work vs Kimai, flags differences over 15 min
+- [ ] Reports folder and file naming (proposal: git-ignored `reports/2026-W51.md`, ISO week)
+- [ ] Planner collector (needs delegated `Tasks.Read`)
+- [ ] Local code: read projects from `E:\GIT\` when a commit needs more context than its diff
 - [x] Graph sign-in (MSAL, browser first time, cache in `secrets/entra-token-cache.bin`); config in `secrets/entra.json` (`clientId`, `tenantId`)
 - [ ] Add the *delegated* Graph permissions to the Entra app (only `User.Read` is delegated today; the rest were added as application permissions)
 - [ ] Outlook calendar collector: written, returns 403 until delegated `Calendars.Read` is granted
@@ -73,7 +77,20 @@ Needed back: application (client) ID and tenant ID.
 - Which Excel file(s), and how the weekly layout looks.
 - Target framework is `net11.0` (newest SDK installed); change if ATG needs to share code.
 
+## Weekly workflow (target)
+
+The tool fetches and computes; the AI reads and writes prose.
+
+1. AI runs the tool for the week.
+2. Tool output: the merged timeline, plus exact hours per day and source (ATG work, Kimai, later Dipendenti in Cloud) and the differences beyond a tolerance.
+3. AI writes the report: hour mismatches first, then what the activities were per day.
+4. AI summarises mails, chats and commits per day/project as draft Kimai descriptions. When a commit message is not enough it reads the diff, and if needed the repository itself (needs `gh` login).
+5. I review; later the tool writes the approved descriptions to Kimai.
+
+More explicit comments at the source (ATG, commit messages) make step 4 better.
 ## Domain notes
+
+- **ATG to Kimai mapping.** Not defined yet: the company has not decided how projects map. Until then the report shows ATG hierarchies next to Kimai entries, matched by eye.
 
 - **ATG work vs non-work.** ATG records the whole day. An interval counts as work when its hierarchy starts with `planet` and is not one of `pre-pranzo`, `pranzo`, `post-pranzo`. Hierarchies starting with anything else (e.g. `me`) are personal.
 - **Kimai rounding.** The Kimai UI snaps to 15 minutes in some way not yet understood, so small differences against ATG are expected. Stored values are not all multiples of 15 (e.g. 08:00-08:09, 7h43), so the snapping seems to affect start times rather than durations.

@@ -18,7 +18,12 @@ public sealed class AtgCollector : ICollector
     // Local time without offset. Single-digit parts occur in old data (e.g. "2014-03-7T10:00:00").
     private const string TimestampFormat = "yyyy-M-d'T'H:m:s";
 
-    public string Name => "atg";
+    /// <summary>Separator between terms in a hierarchy name.</summary>
+    public const string TermSeparator = " / ";
+
+    public const string SourceName = "atg";
+
+    public string Name => SourceName;
 
     public async IAsyncEnumerable<ActivityRecord> CollectAsync(
         DateTimeOffset from,
@@ -77,7 +82,7 @@ public sealed class AtgCollector : ICollector
 
         return root.Element("istanze")!.Elements("gerarchia").ToDictionary(
             h => (string)h.Attribute("id")!,
-            h => string.Join(" / ", h.Elements("campo")
+            h => string.Join(TermSeparator, h.Elements("campo")
                 .OrderBy(c => (int)c.Attribute("peso")!)
                 .Select(c => terms.GetValueOrDefault((string)c.Attribute("id")!, "?"))));
     }

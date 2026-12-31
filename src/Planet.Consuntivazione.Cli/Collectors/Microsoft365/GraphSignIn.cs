@@ -24,9 +24,29 @@ public static class GraphSignIn
     /// (".default") does not work here: once any permission is consented, Entra returns only
     /// the consented ones and never prompts for the rest.
     /// </remarks>
-    public static async Task<string> GetAccessTokenAsync(string[] permissions, CancellationToken cancellationToken = default)
+    public static async Task<string> GetAccessTokenAsync(string[] permissions, CancellationToken cancellationToken = default) =>
+        (await AcquireAsync(permissions, forceRefresh: false, cancellationToken)).AccessToken;
+
+    /// <summary>
+    /// Signs in asking for ".default" and returns the token together with every Graph permission
+    /// it carries. ".default" means "whatever is already consented", so this lists what is
+    /// granted without ever triggering a consent prompt for something that is not.
+    /// </summary>
+    public static async Task<(string AccessToken, IReadOnlySet<string> Granted)> GetGrantedPermissionsAsync(CancellationToken cancellationToken = default)
     {
-        var scopes = permissions.Select(p => "https://graph.microsoft.com/" + p).ToArray();
+        // Force a refresh: a cached token predates any consent given since it was issued.
+        var result = await AcquireAsync([".default"], forceRefresh: true, cancellationToken);
+        var granted = result.Scopes
+            .Select(s => s.StartsWith(GraphResource, StringComparison.OrdinalIgnoreCase) ? s[GraphResource.Length..] : s)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return (result.AccessToken, granted);
+    }
+
+    private const string GraphResource = "https://graph.microsoft.com/";
+
+    private static async Task<AuthenticationResult> AcquireAsync(string[] permissions, bool forceRefresh, CancellationToken cancellationToken)
+    {
+        var scopes = permissions.Select(p => GraphResource + p).ToArray();
 
         // One sign-in at a time, so several collectors starting together open one browser window.
         await Gate.WaitAsync(cancellationToken);
@@ -38,7 +58,7 @@ public static class GraphSignIn
             {
                 try
                 {
-                    return (await app.AcquireTokenSilent(scopes, account).ExecuteAsync(cancellationToken)).AccessToken;
+                    return await app.AcquireTokenSilent(scopes, account).WithForceRefresh(forceRefresh).ExecuteAsync(cancellationToken);
                 }
                 catch (MsalUiRequiredException)
                 {
@@ -51,7 +71,7 @@ public static class GraphSignIn
                 .WithUseEmbeddedWebView(false)
                 .ExecuteAsync(cancellationToken);
             Console.Error.WriteLine($"  Microsoft sign-in: {result.Account.Username}, permissions: {string.Join(' ', result.Scopes.Order())}");
-            return result.AccessToken;
+            return result;
         }
         finally
         {
