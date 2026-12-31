@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.Json;
 using Planet.Consuntivazione.Activities;
 using Planet.Consuntivazione.Collectors;
@@ -6,21 +6,21 @@ using Planet.Consuntivazione.Collectors.Atg;
 using Planet.Consuntivazione.Collectors.Kimai;
 using Planet.Consuntivazione.Collectors.Microsoft365;
 using Planet.Consuntivazione.Hours;
+using Planet.Consuntivazione.Weeks;
 
-// Usage: Consuntivazione.Cli [--from yyyy-MM-dd] [--to yyyy-MM-dd] [--only name,name] [--hours]
+// Usage: Consuntivazione.Cli [--week last|M12W4] [--from yyyy-MM-dd] [--to yyyy-MM-dd] [--only name,name] [--hours]
 // --only limits the run to the named collectors, e.g. --only atg,kimai
 // --hours prints a per-day table of ATG work time against Kimai instead of the records
 // --check-graph tests each Microsoft Graph permission with one minimal read, then exits
-// Defaults to the current week, Monday 00:00 local time up to now.
+// --week picks a whole work week: "last", or by name (M12W4 = week of the 4th Friday of December)
+// Defaults to the current week, Monday to Sunday.
 // Writes one JSON record per line to stdout, ordered by start time.
 
 // Collectors get registered here as they are written.
-ICollector[] collectors = [new AtgCollector(), new KimaiCollector(), new OutlookCalendarCollector()];
+ICollector[] collectors = [new AtgCollector(), new KimaiCollector(), new OutlookMailCollector(), new OutlookCalendarCollector()];
 
-var now = DateTimeOffset.Now;
-var daysSinceMonday = ((int)now.DayOfWeek + 6) % 7;
-var from = new DateTimeOffset(now.Date.AddDays(-daysSinceMonday), now.Offset);
-var to = now;
+var today = DateOnly.FromDateTime(DateTime.Now);
+var (from, to) = RangeOf(WorkWeek.Containing(today));
 var hoursTable = false;
 
 for (var i = 0; i < args.Length; i++)
@@ -34,6 +34,19 @@ for (var i = 0; i < args.Length; i++)
         case "--to" when i + 1 < args.Length:
             // --to is inclusive of the named day.
             to = ParseDay(args[++i]).AddDays(1);
+            break;
+
+        case "--week" when i + 1 < args.Length:
+            var weekText = args[++i];
+            if (weekText.Equals("last", StringComparison.OrdinalIgnoreCase))
+                (from, to) = RangeOf(WorkWeek.Containing(today).Previous);
+            else if (WorkWeek.TryParse(weekText, today.Year, out var named))
+                (from, to) = RangeOf(named);
+            else
+            {
+                Console.Error.WriteLine($"Not a week: {weekText}. Use \"last\", M12W4 or 2026-M12W4.");
+                return 2;
+            }
             break;
 
         case "--only" when i + 1 < args.Length:
@@ -57,7 +70,7 @@ for (var i = 0; i < args.Length; i++)
 
         default:
             Console.Error.WriteLine($"Unknown or incomplete argument: {args[i]}");
-            Console.Error.WriteLine("Usage: Consuntivazione.Cli [--from yyyy-MM-dd] [--to yyyy-MM-dd] [--only name,name] [--hours]");
+            Console.Error.WriteLine("Usage: Consuntivazione.Cli [--week last|M12W4] [--from yyyy-MM-dd] [--to yyyy-MM-dd] [--only name,name] [--hours]");
             return 2;
     }
 }
@@ -68,7 +81,7 @@ if (to <= from)
     return 2;
 }
 
-Console.Error.WriteLine($"Range {from:yyyy-MM-dd HH:mm} -> {to:yyyy-MM-dd HH:mm}, {collectors.Length} collector(s)");
+Console.Error.WriteLine($"Week {WorkWeek.Containing(DateOnly.FromDateTime(from.LocalDateTime))}, range {from:yyyy-MM-dd HH:mm} -> {to:yyyy-MM-dd HH:mm}, {collectors.Length} collector(s)");
 
 var records = new List<ActivityRecord>();
 var failed = false;
@@ -104,6 +117,12 @@ else
 }
 
 return failed ? 1 : 0;
+
+static (DateTimeOffset From, DateTimeOffset To) RangeOf(WorkWeek week) =>
+    (StartOf(week.Monday), StartOf(week.End));
+
+static DateTimeOffset StartOf(DateOnly day) =>
+    new(day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Local));
 
 static DateTimeOffset ParseDay(string text)
 {

@@ -26,7 +26,7 @@ No arguments = current week from Monday. Collectors are registered in `CliEntry/
 | ATG | Read XML directly: `oh.xml` defines terms and hierarchies; folder per hierarchy id with `0.xml`, `1.xml`...; `<record inizio fine>comment</record>`, local time, empty `fine` = running | `secrets/atg.json` (`path`) | reading works |
 | GitHub (Planetsite org) | GraphQL `contributionsCollection` + search: commits, issues, PRs, discussions | `gh auth login` or a token | todo |
 | Kimai (intranet.planetsite.it) | REST API: read timesheets, later `PATCH` description | `secrets/kimai.json` (`apikey`, `url`) | reading works; writing todo |
-| Outlook | Microsoft Graph: sent mail, `calendarView` | Entra app (below) | blocked on admin |
+| Outlook | Microsoft Graph: sent mail, `calendarView` | Entra app (below) | see todo |
 | Teams | Graph: chats (`Chat.Read`), channels (`ChannelMessage.Read.All`) | Entra app | blocked on admin |
 | SharePoint (sites/Streaming) | Graph search for files I modified + version history. No alerts / Power Automate | Entra app | blocked on admin |
 | Excel 365 | Graph workbook API: read the weekly sheet of one or two known files. Fallback: local text file | Entra app, file URLs | blocked on admin |
@@ -59,14 +59,15 @@ Needed back: application (client) ID and tenant ID.
 - [ ] `gh auth login`, then GitHub collector
 - [x] Kimai collector, read only (`Collectors/Kimai`, config in `secrets/kimai.json`, API description in `secrets/swagger.json`)
 - [ ] Weekly report: merge timeline, group by day and category
-- [x] Hours table: `--hours` prints per-day ATG work vs Kimai, flags differences over 15 min
+- [x] Hours table: `--hours` prints per-day ATG work vs Kimai, shows a difference only above 3 min (smaller ones are rounding noise)
 - [ ] Reports folder and file naming (proposal: git-ignored `reports/2026-W51.md`, ISO week)
 - [ ] Planner collector (needs delegated `Tasks.Read`)
 - [ ] Local code: read projects from `E:\GIT\` when a commit needs more context than its diff
 - [x] Graph sign-in (MSAL, browser first time, cache in `secrets/entra-token-cache.bin`); config in `secrets/entra.json` (`clientId`, `tenantId`)
 - [ ] Add the *delegated* Graph permissions to the Entra app (only `User.Read` is delegated today; the rest were added as application permissions)
-- [ ] Outlook calendar collector: written, returns 403 until delegated `Calendars.Read` is granted
-- [ ] Outlook sent mail, Teams, SharePoint, Excel collectors
+- [x] Outlook calendar collector (works; the calendar holds mostly broadcast schedules, so probably out of the default run)
+- [x] Outlook mail collector: sent and received, all folders and subfolders except Deleted Items, Junk, Drafts; subject, other party and folder path only
+- [ ] Teams, SharePoint, Excel collectors
 - [ ] Dipendenti in Cloud: manual check first, decide later whether to automate
 - [ ] Write notes back to Kimai (only after reviewing the draft)
 
@@ -89,6 +90,13 @@ The tool fetches and computes; the AI reads and writes prose.
 
 More explicit comments at the source (ATG, commit messages) make step 4 better.
 ## Domain notes
+
+- **Week naming.** Weeks are written `M##W#`, not ISO `W51`. A week belongs to the month in which it finishes, and it finishes on its last working day: Friday, or earlier when Friday is an Italian public holiday. `W#` counts the weeks finishing in that month, so 28 Dec 2026 - 3 Jan 2027 is `2026-M12W5` (Friday is 1 January). Implemented in `Weeks/`; local patron-saint days are not considered. `--week last` or `--week M12W4` selects a week.
+- **Weekly team post.** I already post a weekly report in Teams, team Sviluppo, channel General: how projects changed and what coworkers should know. Input and style reference for the generated report (needs the Teams channel permissions).
+- **Dipendenti in Cloud tolerance.** I do not record 10-15 minutes of extra time there (that would be formal overtime), so it is normally a little below Kimai/ATG. That check must only flag a day when Dipendenti in Cloud is higher, or lower by more than about 15 minutes.
+- **Friday runs.** The report is usually run Friday after lunch, before leaving at 16:55 (Mon/Wed/Fri). The day is still in progress then; a running ATG interval is listed as not counted.
+- **Git branches and clones.** Old release branches (e.g. `ac104`, `ac115`) still receive fixes, and `zodiac-garavot` has several local clones that can be a few commits apart. A commit collector must look at all branches of every clone and count each commit hash once.
+- **Decision logs.** `Planetsite/PlanetWiki` (local clone `E:\GIT\PlanetWiki`) has `*DecisionLog.md` and `*DecisionLog-YYYY.md` files, edited once or twice a month. Commits touching them in the week belong in the report.
 
 - **ATG to Kimai mapping.** Not defined yet: the company has not decided how projects map. Until then the report shows ATG hierarchies next to Kimai entries, matched by eye.
 
