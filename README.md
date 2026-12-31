@@ -62,8 +62,8 @@ Needed back: application (client) ID and tenant ID.
 - [ ] GitHub projects (boards)
 - [x] Kimai collector, read only (`Collectors/Kimai`, config in `secrets/kimai.json`, API description in `secrets/swagger.json`)
 - [ ] Weekly report: merge timeline, group by day and category
-- [x] Hours table: `--hours` prints per-day ATG work vs Kimai, shows a difference only above 3 min (smaller ones are rounding noise)
-- [ ] Reports folder and file naming (proposal: git-ignored `reports/2026-W51.md`, ISO week)
+- [x] Hours table: `--hours` prints per-day ATG work vs Kimai, shows a difference only above 3 min (smaller ones are rounding noise); the Overtime column is Kimai minus the standard day from `secrets/workday.json` (8 h, empty under 10 min), i.e. what to enter in Dipendenti in Cloud
+- [x] Reports folder and file naming: git-ignored `reports/2026-M12W4.md`, one file per week; first one written by hand from the tool output
 - [ ] Planner collector (needs delegated `Tasks.Read`)
 - [ ] Local code: read projects from `E:\GIT\` when a commit needs more context than its diff
 - [x] Graph sign-in (MSAL, browser first time, cache in `secrets/entra-token-cache.bin`); config in `secrets/entra.json` (`clientId`, `tenantId`)
@@ -87,7 +87,7 @@ The tool fetches and computes; the AI reads and writes prose.
 
 1. AI runs the tool for the week.
 2. Tool output: the merged timeline, plus exact hours per day and source (ATG work, Kimai, later Dipendenti in Cloud) and the differences beyond a tolerance.
-3. AI writes the report: hour mismatches first, then what the activities were per day.
+3. AI writes the report: hour mismatches first, then an "overtime to enter in Dipendenti in Cloud" list (days and amounts from the Overtime column), then what the activities were per day.
 4. AI summarises mails, chats and commits per day/project as draft Kimai descriptions. When a commit message is not enough it reads the diff, and if needed the repository itself (needs `gh` login).
 5. I review; later the tool writes the approved descriptions to Kimai.
 
@@ -96,6 +96,7 @@ More explicit comments at the source (ATG, commit messages) make step 4 better.
 
 - **Week naming.** Weeks are written `M##W#`, not ISO `W51`. A week belongs to the month in which it finishes, and it finishes on its last working day: Friday, or earlier when Friday is an Italian public holiday. `W#` counts the weeks finishing in that month, so 28 Dec 2026 - 3 Jan 2027 is `2026-M12W5` (Friday is 1 January). Implemented in `Weeks/`; local patron-saint days are not considered. `--week last` or `--week M12W4` selects a week.
 - **Weekly team post.** I already post a weekly report in Teams, team Sviluppo, channel General: how projects changed and what coworkers should know. Input and style reference for the generated report (needs the Teams channel permissions).
+- **Dipendenti in Cloud model.** It holds no clock-in/out. A standard schedule is configured and a day with nothing entered counts as a standard day; I enter only the changes: overtime (almost every day, except some Mondays), leave, permits. So its day total is standard schedule plus changes, and the tool can also work the other way: list the overtime to enter from Kimai minus the standard day. I enter it every week, with the report: forgetting a month's overtime once or twice put hundreds of euros of pay at risk, so the report must make the list impossible to miss. Overtime is entered as it is when over about 10 minutes. Mon/Wed/Fri end at 16:55 (gym); Tue/Thu run late. The page is probably server-rendered: main content div, `dic-calendar-view`, `dic-calendar-day` with the day number and any events inside. No sample yet.
 - **Dipendenti in Cloud tolerance.** I do not record 10-15 minutes of extra time there (that would be formal overtime), so it is normally a little below Kimai/ATG. That check must only flag a day when Dipendenti in Cloud is higher, or lower by more than about 15 minutes.
 - **Friday runs.** The report is usually run Friday after lunch, before leaving at 16:55 (Mon/Wed/Fri). The day is still in progress then; a running ATG interval is listed as not counted.
 - **Kimai projects arrive late.** The company often creates Kimai projects and activities after the work has started, so time is booked to a stand-in first and may need moving later.
@@ -105,6 +106,8 @@ More explicit comments at the source (ATG, commit messages) make step 4 better.
 
 - **ATG to Kimai mapping.** No formal company mapping yet. In practice each Kimai entry is one ATG hierarchy's daily total, seconds dropped, at a nominal start time. Standard: `planet / posta` -> Riunioni / Interna; `planet / idc pont` -> Manutenzione SaaS Garavot OVP / Interna. Mostly standard: `planet / garavot10` -> Garavot Backend, but `garavot10` is a catch-all that often contains work belonging to other projects, because splitting it while working is hard. The report should use commits, mails and chats that fall inside `garavot10` intervals to suggest how that time splits.
 
-- **ATG work vs non-work.** ATG records the whole day. An interval counts as work when its hierarchy starts with `planet` and is not one of `pre-pranzo`, `pranzo`, `post-pranzo`. Hierarchies starting with anything else (e.g. `me`) are personal.
+- **ATG work vs non-work.** ATG records the whole day. An interval counts as work when its hierarchy starts with `planet` and is not one of `pre-pranzo`, `pranzo`, `post-pranzo`. Hierarchies starting with anything else (e.g. `me`) are personal. `pre-pranzo`, `pranzo` and `post-pranzo` are time at or about the workplace that is not work; their comments (lunch notes) are fine in the tool output but do not belong in a report.
+- **Riunioni in Kimai.** `planet / posta` (handling mail) goes to Riunioni today. A real meeting is different: either it is booked on the activity it was about, or, for something like the internal developers' weekly meeting, as its own Riunioni entry described as such. No rule in the tool yet; the report should ask when it sees a meeting.
+- **Support tickets.** Mail from Supporto Tecnico Planet (ticket notifications for the streaming and support groups) goes to everyone in the group. Receiving one says nothing about my work, and I rarely handle tickets. The ticket system (Znuny) does not always send replies back by mail, so the full thread is only there. Reading Znuny is undecided.
 - **Kimai rounding.** The Kimai UI snaps to 15 minutes in some way not yet understood, so small differences against ATG are expected. Stored values are not all multiples of 15 (e.g. 08:00-08:09, 7h43), so the snapping seems to affect start times rather than durations.
 - **ATG storage will change.** A rewrite is planned (append-only event stream plus materialized views instead of per-hierarchy folders). Only `Collectors/Atg` knows the current file layout.

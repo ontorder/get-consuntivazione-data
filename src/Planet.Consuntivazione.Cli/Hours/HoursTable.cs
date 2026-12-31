@@ -5,7 +5,7 @@ using Planet.Consuntivazione.Collectors.Kimai;
 
 namespace Planet.Consuntivazione.Hours;
 
-/// <summary>Per-day comparison of ATG work time against Kimai, as a Markdown table.</summary>
+/// <summary>Per-day comparison of ATG work time against Kimai, plus the overtime to enter in Dipendenti in Cloud, as a Markdown table.</summary>
 public static class HoursTable
 {
     /// <summary>
@@ -20,10 +20,12 @@ public static class HoursTable
         var atgWork = records.Where(r => r.Source == AtgCollector.SourceName && AtgWorkRule.IsWork(r.Category)).ToList();
         var kimai = records.Where(r => r.Source == KimaiCollector.SourceName).ToList();
 
-        output.WriteLine("| Day | ATG work | Kimai | Kimai - ATG |");
-        output.WriteLine("|---|---:|---:|---:|");
+        var workDay = WorkDaySettings.Load();
 
-        TimeSpan atgTotal = default, kimaiTotal = default;
+        output.WriteLine("| Day | ATG work | Kimai | Kimai - ATG | Overtime |");
+        output.WriteLine("|---|---:|---:|---:|---:|");
+
+        TimeSpan atgTotal = default, kimaiTotal = default, overtimeTotal = default;
         for (var day = DateOnly.FromDateTime(from.LocalDateTime); day < DateOnly.FromDateTime(to.LocalDateTime.AddTicks(-1)).AddDays(1); day = day.AddDays(1))
         {
             var atg = SumOn(atgWork, day);
@@ -33,9 +35,17 @@ public static class HoursTable
 
             atgTotal += atg;
             kimaiTotal += kim;
-            output.WriteLine($"| {day.ToString("ddd yyyy-MM-dd", CultureInfo.InvariantCulture)} | {Format(atg)} | {Format(kim)} | {FormatDiff(kim - atg)} |");
+
+            // Overtime is what Dipendenti in Cloud needs entered: Kimai against the standard day.
+            // A day with nothing in Kimai yet (today, usually) has no figure rather than "-8:00".
+            var overtime = kim == default ? default : kim - workDay.StandardDay;
+            if (overtime.Duration() < workDay.OvertimeThreshold)
+                overtime = default;
+            overtimeTotal += overtime;
+
+            output.WriteLine($"| {day.ToString("ddd yyyy-MM-dd", CultureInfo.InvariantCulture)} | {Format(atg)} | {Format(kim)} | {FormatDiff(kim - atg)} | {FormatOvertime(overtime)} |");
         }
-        output.WriteLine($"| **Total** | {Format(atgTotal)} | {Format(kimaiTotal)} | {FormatDiff(kimaiTotal - atgTotal)} |");
+        output.WriteLine($"| **Total** | {Format(atgTotal)} | {Format(kimaiTotal)} | {FormatDiff(kimaiTotal - atgTotal)} | {FormatOvertime(overtimeTotal)} |");
 
         var running = atgWork.Concat(kimai).Where(r => r.End is null).ToList();
         if (running.Count > 0)
@@ -53,6 +63,10 @@ public static class HoursTable
 
     private static string Format(TimeSpan time) =>
         $"{(int)time.TotalHours}:{time.Minutes:00}";
+
+    /// <summary>Empty when there is nothing to enter; negative when the day is short of the standard, which needs leave or a permit.</summary>
+    private static string FormatOvertime(TimeSpan overtime) =>
+        overtime == default ? "" : (overtime < TimeSpan.Zero ? "-" : "") + Format(overtime.Duration());
 
     /// <summary>Empty when the difference is noise, so a non-empty cell is something to look at.</summary>
     private static string FormatDiff(TimeSpan diff) =>
