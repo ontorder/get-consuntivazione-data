@@ -3,6 +3,7 @@ using System.Text.Json;
 using Planet.Consuntivazione.Activities;
 using Planet.Consuntivazione.Collectors;
 using Planet.Consuntivazione.Collectors.Atg;
+using Planet.Consuntivazione.Collectors.Git;
 using Planet.Consuntivazione.Collectors.Kimai;
 using Planet.Consuntivazione.Collectors.Microsoft365;
 using Planet.Consuntivazione.Hours;
@@ -17,7 +18,7 @@ using Planet.Consuntivazione.Weeks;
 // Writes one JSON record per line to stdout, ordered by start time.
 
 // Collectors get registered here as they are written.
-ICollector[] collectors = [new AtgCollector(), new KimaiCollector(), new OutlookMailCollector(), new OutlookCalendarCollector()];
+ICollector[] collectors = [new AtgCollector(), new KimaiCollector(), new GitCommitCollector(), new OutlookMailCollector(), new OutlookCalendarCollector()];
 
 var today = DateOnly.FromDateTime(DateTime.Now);
 var (from, to) = RangeOf(WorkWeek.Containing(today));

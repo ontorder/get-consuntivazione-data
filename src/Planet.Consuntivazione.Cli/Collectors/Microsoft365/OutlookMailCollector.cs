@@ -6,7 +6,7 @@ namespace Planet.Consuntivazione.Collectors.Microsoft365;
 
 /// <summary>
 /// Reads the signed-in person's mail, sent and received, from every folder and subfolder
-/// except Deleted Items, Junk and Drafts. Emits subject, the other party and the folder path;
+/// except Deleted Items, Junk, Drafts and personal folders. Emits subject, the other party and the folder path;
 /// never message bodies.
 /// </summary>
 public sealed class OutlookMailCollector : ICollector
@@ -14,6 +14,9 @@ public sealed class OutlookMailCollector : ICollector
     private const string UtcFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
     private const string SentFolder = "sentitems";
     private static readonly string[] ExcludedFolders = ["deleteditems", "junkemail", "drafts"];
+
+    /// <summary>Folders holding personal mail, excluded by display name wherever they sit, with their subfolders.</summary>
+    private static readonly HashSet<string> PersonalFolderNames = new(StringComparer.OrdinalIgnoreCase) { "me" };
 
     public string Name => "outlook-mail";
 
@@ -67,9 +70,10 @@ public sealed class OutlookMailCollector : ICollector
             await foreach (var item in graph.GetAllAsync(url + "?$select=id,displayName,childFolderCount&$top=100", cancellationToken))
             {
                 var id = item.GetProperty("id").GetString()!;
+                var displayName = item.GetProperty("displayName").GetString() ?? "";
                 var folder = new Folder(
-                    Path: parentPath + item.GetProperty("displayName").GetString(),
-                    Excluded: excluded || excludedIds.Contains(id),
+                    Path: parentPath + displayName,
+                    Excluded: excluded || excludedIds.Contains(id) || PersonalFolderNames.Contains(displayName),
                     Sent: sent || id == sentId);
                 folders[id] = folder;
 
