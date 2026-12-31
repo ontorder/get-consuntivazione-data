@@ -1,8 +1,6 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Text;
 using System.Text.RegularExpressions;
 using Planet.Consuntivazione.Activities;
 
@@ -30,8 +28,8 @@ public sealed partial class GitCommitCollector : ICollector
             .Where(dir => Directory.Exists(Path.Combine(dir, ".git")) || File.Exists(Path.Combine(dir, ".git")))
             .ToList();
 
-        // hash -> record; the first clone to supply a commit wins, the rest are duplicates.
-        var commits = new ConcurrentDictionary<string, ActivityRecord>();
+        // hash -> commit; the first clone to supply a commit wins, later clones only add branches.
+        var commits = new ConcurrentDictionary<string, Commit>();
         var failures = new ConcurrentBag<string>();
 
         await Parallel.ForEachAsync(
@@ -46,7 +44,9 @@ public sealed partial class GitCommitCollector : ICollector
 
                     // --since compares the commit date, which is never earlier than the author date,
                     // so nothing authored in the range is lost; the exact range is applied below.
-                    List<string> arguments = ["log", "--all", $"--since={from.ToString("o", CultureInfo.InvariantCulture)}",
+                    // --branches --remotes rather than --all: --all also walks refs/stash, and each
+                    // stash is three internal commits ("WIP on", "index on", "untracked files on").
+                    List<string> arguments = ["log", "--branches", "--remotes", $"--since={from.ToString("o", CultureInfo.InvariantCulture)}",
                         $"--format=%H{FieldSeparator}%aI{FieldSeparator}%s"];
                     arguments.AddRange(settings.AuthorEmails.Select(email => $"--author=<{Regex.Escape(email)}>"));
 
@@ -57,15 +57,20 @@ public sealed partial class GitCommitCollector : ICollector
                         if (authored < from || authored >= to)
                             continue;
 
-                        commits.TryAdd(fields[0], new ActivityRecord(
-                            Source: Name,
-                            Start: authored.ToLocalTime(),
-                            End: null,
-                            Category: repository,
-                            Title: fields[2],
-                            Url: origin.Contains("github.com", StringComparison.OrdinalIgnoreCase)
-                                ? $"https://github.com/{repository}/commit/{fields[0]}"
+                        var commit = commits.GetOrAdd(fields[0], hash => new Commit(
+                            repository,
+                            authored.ToLocalTime(),
+                            fields[2],
+                            origin.Contains("github.com", StringComparison.OrdinalIgnoreCase)
+                                ? $"https://github.com/{repository}/commit/{hash}"
                                 : null));
+
+                        // Clones differ in which branches they have and how far each one is, so every
+                        // clone that has the commit says which of its branches contain it.
+                        var refs = await RunGitAsync(clone,
+                            ["for-each-ref", $"--contains={fields[0]}", $"--format=%(refname){FieldSeparator}%(symref)", "refs/heads", "refs/remotes"],
+                            allowFailure: false, ct);
+                        commit.AddBranches(refs.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(r => r.TrimEnd('\r')));
                     }
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
@@ -79,7 +84,69 @@ public sealed partial class GitCommitCollector : ICollector
             Console.Error.WriteLine($"  git: skipped {failure}");
 
         foreach (var commit in commits.Values)
-            yield return commit;
+            yield return new ActivityRecord(
+                Source: Name,
+                Start: commit.Authored,
+                End: null,
+                Category: commit.BranchLabel is { } branch ? $"{commit.Repository}@{branch}" : commit.Repository,
+                Title: commit.Subject,
+                Url: commit.Url);
+    }
+
+    private sealed class Commit(string repository, DateTimeOffset authored, string subject, string? url)
+    {
+        private static readonly string[] UsualMainBranches = ["main", "master"];
+
+        private readonly SortedSet<string> _branches = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _mainBranches = new(UsualMainBranches, StringComparer.Ordinal);
+
+        public string Repository => repository;
+        public DateTimeOffset Authored => authored;
+        public string Subject => subject;
+        public string? Url => url;
+
+        /// <summary>Lines of "refname\x1fsymref" for the refs that contain this commit.</summary>
+        public void AddBranches(IEnumerable<string> refLines)
+        {
+            lock (_branches)
+            {
+                foreach (var line in refLines)
+                {
+                    var fields = line.Split(FieldSeparator, 2);
+                    // refs/remotes/origin/HEAD is not a branch: it points at the remote's main branch.
+                    if (fields.Length == 2 && fields[1].Length > 0)
+                        _mainBranches.Add(BranchNameOf(fields[1]));
+                    else
+                        _branches.Add(BranchNameOf(fields[0]));
+                }
+            }
+        }
+
+        /// <summary>
+        /// The main branch when the commit is on it (every later branch contains it too, which says
+        /// nothing); otherwise the branches that contain it, e.g. "ac104" or "ac104,ac104-fix".
+        /// </summary>
+        public string? BranchLabel
+        {
+            get
+            {
+                lock (_branches)
+                {
+                    if (_branches.Count == 0)
+                        return null;
+                    return _branches.FirstOrDefault(_mainBranches.Contains) ?? string.Join(',', _branches);
+                }
+            }
+        }
+
+        /// <summary>"refs/heads/ac104" and "refs/remotes/origin/ac104" -> "ac104".</summary>
+        private static string BranchNameOf(string refName)
+        {
+            if (refName.StartsWith("refs/heads/", StringComparison.Ordinal))
+                return refName["refs/heads/".Length..];
+            var afterRemotes = refName["refs/remotes/".Length..];
+            return afterRemotes[(afterRemotes.IndexOf('/') + 1)..];
+        }
     }
 
     /// <summary>"https://github.com/Planetsite/zodiac-garavot.git" -> "Planetsite/zodiac-garavot"; null when there is no usable origin.</summary>
@@ -89,30 +156,8 @@ public sealed partial class GitCommitCollector : ICollector
         return match.Success ? $"{match.Groups["owner"].Value}/{match.Groups["name"].Value}" : null;
     }
 
-    private static async Task<string> RunGitAsync(string workingDirectory, IEnumerable<string> arguments, bool allowFailure, CancellationToken cancellationToken)
-    {
-        var start = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var argument in arguments)
-            start.ArgumentList.Add(argument);
-
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start git.");
-        var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var error = process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
-
-        if (process.ExitCode != 0 && !allowFailure)
-            throw new InvalidOperationException($"git {start.ArgumentList[0]} exited with {process.ExitCode}: {(await error).Trim()}");
-        return process.ExitCode == 0 ? await output : "";
-    }
+    private static Task<string> RunGitAsync(string workingDirectory, IEnumerable<string> arguments, bool allowFailure, CancellationToken cancellationToken) =>
+        ExternalProgram.RunAsync("git", workingDirectory, arguments, allowFailure, cancellationToken);
 
     // https://host/owner/name(.git) and git@host:owner/name(.git)
     [GeneratedRegex(@"[/:](?<owner>[^/:]+)/(?<name>[^/]+?)(?:\.git)?/?$")]

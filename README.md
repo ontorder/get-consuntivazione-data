@@ -24,7 +24,7 @@ No arguments = current week from Monday. Collectors are registered in `CliEntry/
 | Source | Access | Needs | Status |
 |---|---|---|---|
 | ATG | Read XML directly: `oh.xml` defines terms and hierarchies; folder per hierarchy id with `0.xml`, `1.xml`...; `<record inizio fine>comment</record>`, local time, empty `fine` = running | `secrets/atg.json` (`path`) | reading works |
-| Git / GitHub (Planetsite org) | Commits: local clones under `E:\GIT`. Issues, PRs, discussions: GitHub API | `secrets/git.json`; `gh auth login` for the GitHub part | commits work; GitHub part todo |
+| Git / GitHub (Planetsite org) | Commits: local clones under `E:\GIT`. Issues, PRs, discussions: GitHub API | `secrets/git.json`; `secrets/github.json` and `gh` (signed in) for the GitHub part | commits, issues, PRs, discussions work; projects todo |
 | Kimai (intranet.planetsite.it) | REST API: read timesheets, later `PATCH` description | `secrets/kimai.json` (`apikey`, `url`) | reading works; writing todo |
 | Outlook | Microsoft Graph: sent mail, `calendarView` | Entra app (below) | see todo |
 | Teams | Graph: chats (`Chat.Read`), channels (`ChannelMessage.Read.All`) | Entra app | blocked on admin |
@@ -56,8 +56,10 @@ Needed back: application (client) ID and tenant ID.
 - [x] Remove/rename `Consuntivazione.Core`: "Core" says nothing, projects need names that say what they hold
 - [ ] Send the Entra app request to the admin
 - [x] ATG collector, read only (`Collectors/Atg`, data folder in `secrets/atg.json`)
-- [x] Git commit collector over local clones (`Collectors/Git`, `secrets/git.json`): all branches, every clone under the root, each commit once by hash
-- [ ] `gh auth login`, then GitHub issues, PRs and discussions
+- [x] Git commit collector over local clones (`Collectors/Git`, `secrets/git.json`): all branches, every clone under the root, each commit once by hash, category `owner/name@branch`; stashes are not commits
+- [x] `gh auth login` (signed in, scopes `repo`, `read:org`)
+- [x] GitHub collector through `gh` (`Collectors/GitHub`, owners in `secrets/github.json`): issues, PRs and discussions that involve me; opened, comments, replies, reviews, closed, merged; titles only
+- [ ] GitHub projects (boards)
 - [x] Kimai collector, read only (`Collectors/Kimai`, config in `secrets/kimai.json`, API description in `secrets/swagger.json`)
 - [ ] Weekly report: merge timeline, group by day and category
 - [x] Hours table: `--hours` prints per-day ATG work vs Kimai, shows a difference only above 3 min (smaller ones are rounding noise)
@@ -97,7 +99,8 @@ More explicit comments at the source (ATG, commit messages) make step 4 better.
 - **Dipendenti in Cloud tolerance.** I do not record 10-15 minutes of extra time there (that would be formal overtime), so it is normally a little below Kimai/ATG. That check must only flag a day when Dipendenti in Cloud is higher, or lower by more than about 15 minutes.
 - **Friday runs.** The report is usually run Friday after lunch, before leaving at 16:55 (Mon/Wed/Fri). The day is still in progress then; a running ATG interval is listed as not counted.
 - **Kimai projects arrive late.** The company often creates Kimai projects and activities after the work has started, so time is booked to a stand-in first and may need moving later.
-- **Git branches and clones.** Old release branches (e.g. `ac104`, `ac115`) still receive fixes, and `zodiac-garavot` has several local clones that can be a few commits apart. A commit collector must look at all branches of every clone and count each commit hash once.
+- **Git branches and clones.** Old release branches (e.g. `ac104`, `ac115`) still receive fixes, and `zodiac-garavot` has several local clones that can be a few commits apart. The commit collector looks at all branches of every clone and counts each commit hash once. Each commit carries its branch: the main branch when it is on it, otherwise the branches that contain it (e.g. `ac104-fix`). Release-branch (`ac###`) fixes matter for Kimai descriptions but do not belong in the weekly post for coworkers.
+- **Weekends.** Saturday and Sunday work is unpaid and not tracked in ATG or Kimai. Weekend commits are not an hours mismatch and normally stay out of the weekly post; at most they explain what changed by Monday.
 - **Decision logs.** `Planetsite/PlanetWiki` (local clone `E:\GIT\PlanetWiki`) has `*DecisionLog.md` and `*DecisionLog-YYYY.md` files, edited once or twice a month. Commits touching them in the week belong in the report.
 
 - **ATG to Kimai mapping.** No formal company mapping yet. In practice each Kimai entry is one ATG hierarchy's daily total, seconds dropped, at a nominal start time. Standard: `planet / posta` -> Riunioni / Interna; `planet / idc pont` -> Manutenzione SaaS Garavot OVP / Interna. Mostly standard: `planet / garavot10` -> Garavot Backend, but `garavot10` is a catch-all that often contains work belonging to other projects, because splitting it while working is hard. The report should use commits, mails and chats that fall inside `garavot10` intervals to suggest how that time splits.
