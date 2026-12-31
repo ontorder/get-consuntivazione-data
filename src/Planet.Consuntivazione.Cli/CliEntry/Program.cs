@@ -2,14 +2,17 @@
 using System.Text.Json;
 using Planet.Consuntivazione.Activities;
 using Planet.Consuntivazione.Collectors;
+using Planet.Consuntivazione.Collectors.Atg;
 using Planet.Consuntivazione.Collectors.Kimai;
+using Planet.Consuntivazione.Collectors.Microsoft365;
 
-// Usage: Consuntivazione.Cli [--from yyyy-MM-dd] [--to yyyy-MM-dd]
+// Usage: Consuntivazione.Cli [--from yyyy-MM-dd] [--to yyyy-MM-dd] [--only name,name]
+// --only limits the run to the named collectors, e.g. --only atg,kimai
 // Defaults to the current week, Monday 00:00 local time up to now.
 // Writes one JSON record per line to stdout, ordered by start time.
 
 // Collectors get registered here as they are written.
-ICollector[] collectors = [new KimaiCollector()];
+ICollector[] collectors = [new AtgCollector(), new KimaiCollector(), new OutlookCalendarCollector()];
 
 var now = DateTimeOffset.Now;
 var daysSinceMonday = ((int)now.DayOfWeek + 6) % 7;
@@ -29,9 +32,20 @@ for (var i = 0; i < args.Length; i++)
             to = ParseDay(args[++i]).AddDays(1);
             break;
 
+        case "--only" when i + 1 < args.Length:
+            var names = args[++i].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var unknown = names.Except(collectors.Select(c => c.Name)).ToArray();
+            if (unknown.Length > 0)
+            {
+                Console.Error.WriteLine($"Unknown collector(s): {string.Join(", ", unknown)}. Available: {string.Join(", ", collectors.Select(c => c.Name))}");
+                return 2;
+            }
+            collectors = [.. collectors.Where(c => names.Contains(c.Name))];
+            break;
+
         default:
             Console.Error.WriteLine($"Unknown or incomplete argument: {args[i]}");
-            Console.Error.WriteLine("Usage: Consuntivazione.Cli [--from yyyy-MM-dd] [--to yyyy-MM-dd]");
+            Console.Error.WriteLine("Usage: Consuntivazione.Cli [--from yyyy-MM-dd] [--to yyyy-MM-dd] [--only name,name]");
             return 2;
     }
 }

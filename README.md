@@ -17,13 +17,13 @@ One project, `src/Planet.Consuntivazione.Cli`, root namespace `Planet.Consuntiva
 dotnet run --project src/Planet.Consuntivazione.Cli -- --from 2026-12-21 --to 2026-12-27
 ```
 
-No arguments = current week from Monday. Collectors are registered in `CliEntry/Program.cs` (Kimai so far).
+No arguments = current week from Monday. Collectors are registered in `CliEntry/Program.cs` (ATG, Kimai and Outlook calendar so far). `--only atg,kimai` runs just the named ones.
 
 ## Sources
 
 | Source | Access | Needs | Status |
 |---|---|---|---|
-| ATG | Read XML directly: `<record from to>notes</record>`, one file per category, file name = category id | Folder path, a sample file (timestamp format) | todo |
+| ATG | Read XML directly: `oh.xml` defines terms and hierarchies; folder per hierarchy id with `0.xml`, `1.xml`...; `<record inizio fine>comment</record>`, local time, empty `fine` = running | `secrets/atg.json` (`path`) | reading works |
 | GitHub (Planetsite org) | GraphQL `contributionsCollection` + search: commits, issues, PRs, discussions | `gh auth login` or a token | todo |
 | Kimai (intranet.planetsite.it) | REST API: read timesheets, later `PATCH` description | `secrets/kimai.json` (`apikey`, `url`) | reading works; writing todo |
 | Outlook | Microsoft Graph: sent mail, `calendarView` | Entra app (below) | blocked on admin |
@@ -42,7 +42,11 @@ Delegated Microsoft Graph permissions, with admin consent:
 - `Calendars.Read`
 - `Files.Read.All`, `Sites.Read.All`
 - `Chat.Read`
+- `Team.ReadBasic.All`, `Channel.ReadBasic.All` (list my teams and their channels)
 - `ChannelMessage.Read.All`
+
+The tenant blocks user consent, so the admin must "Grant admin consent" for the whole list.
+The app must have no application permissions and needs no client secret.
 
 Needed back: application (client) ID and tenant ID.
 
@@ -50,12 +54,15 @@ Needed back: application (client) ID and tenant ID.
 
 - [x] Remove/rename `Consuntivazione.Core`: "Core" says nothing, projects need names that say what they hold
 - [ ] Send the Entra app request to the admin
-- [ ] ATG collector (needs folder path + sample)
+- [x] ATG collector, read only (`Collectors/Atg`, data folder in `secrets/atg.json`)
 - [ ] `gh auth login`, then GitHub collector
 - [x] Kimai collector, read only (`Collectors/Kimai`, config in `secrets/kimai.json`, API description in `secrets/swagger.json`)
 - [ ] Weekly report: merge timeline, group by day and category
 - [ ] Hours check: ATG vs Kimai per day
-- [ ] Graph sign-in (MSAL), then Outlook, Teams, SharePoint, Excel collectors
+- [x] Graph sign-in (MSAL, browser first time, cache in `secrets/entra-token-cache.bin`); config in `secrets/entra.json` (`clientId`, `tenantId`)
+- [ ] Add the *delegated* Graph permissions to the Entra app (only `User.Read` is delegated today; the rest were added as application permissions)
+- [ ] Outlook calendar collector: written, returns 403 until delegated `Calendars.Read` is granted
+- [ ] Outlook sent mail, Teams, SharePoint, Excel collectors
 - [ ] Dipendenti in Cloud: manual check first, decide later whether to automate
 - [ ] Write notes back to Kimai (only after reviewing the draft)
 
@@ -65,3 +72,9 @@ Needed back: application (client) ID and tenant ID.
 - ATG: keep reading XML, or expose an API if something ever needs to write?
 - Which Excel file(s), and how the weekly layout looks.
 - Target framework is `net11.0` (newest SDK installed); change if ATG needs to share code.
+
+## Domain notes
+
+- **ATG work vs non-work.** ATG records the whole day. An interval counts as work when its hierarchy starts with `planet` and is not one of `pre-pranzo`, `pranzo`, `post-pranzo`. Hierarchies starting with anything else (e.g. `me`) are personal.
+- **Kimai rounding.** The Kimai UI snaps to 15 minutes in some way not yet understood, so small differences against ATG are expected. Stored values are not all multiples of 15 (e.g. 08:00-08:09, 7h43), so the snapping seems to affect start times rather than durations.
+- **ATG storage will change.** A rewrite is planned (append-only event stream plus materialized views instead of per-hierarchy folders). Only `Collectors/Atg` knows the current file layout.

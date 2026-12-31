@@ -8,4 +8,8 @@
     <RootNamespace>Planet.Consuntivazione</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Identity.Client.Extensions.Msal" Version="4.94.0" />
+  </ItemGroup>
+
 </Project>

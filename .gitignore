@@ -3,7 +3,7 @@
 ##
 ## Get latest from `dotnet new gitignore`
 
-secrets/
+/secrets/
 
 # dotenv files
 .env

@@ -1,11 +1,12 @@
 using System.Text.Json;
+using Planet.Consuntivazione.Secrets;
 
 namespace Planet.Consuntivazione.Collectors.Kimai;
 
 /// <summary>Kimai API address and token, read from <c>secrets/kimai.json</c>.</summary>
 public sealed record KimaiSettings(Uri ApiUrl, string ApiKey)
 {
-    private const string RelativePath = "secrets/kimai.json";
+    private const string FileName = "kimai.json";
 
     /// <summary>
     /// Loads <c>secrets/kimai.json</c> (<c>{ "apikey": "...", "url": "..." }</c>), looking in the
@@ -13,8 +14,7 @@ public sealed record KimaiSettings(Uri ApiUrl, string ApiKey)
     /// </summary>
     public static KimaiSettings Load()
     {
-        var path = FindUpwards(Directory.GetCurrentDirectory())
-            ?? throw new FileNotFoundException($"{RelativePath} not found in the current directory or any parent.");
+        var path = SecretsFolder.LocateFile(FileName);
 
         using var doc = JsonDocument.Parse(File.ReadAllText(path));
         var apiKey = ReadString(doc, "apikey", path);
@@ -29,17 +29,6 @@ public sealed record KimaiSettings(Uri ApiUrl, string ApiKey)
         }
 
         return new KimaiSettings(builder.Uri, apiKey);
-    }
-
-    private static string? FindUpwards(string startDirectory)
-    {
-        for (var dir = new DirectoryInfo(startDirectory); dir is not null; dir = dir.Parent)
-        {
-            var candidate = Path.Combine(dir.FullName, RelativePath);
-            if (File.Exists(candidate))
-                return candidate;
-        }
-        return null;
     }
 
     private static string ReadString(JsonDocument doc, string name, string path) =>
