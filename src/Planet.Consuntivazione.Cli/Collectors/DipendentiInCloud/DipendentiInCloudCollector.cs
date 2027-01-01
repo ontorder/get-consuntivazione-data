@@ -9,7 +9,8 @@ namespace Planet.Consuntivazione.Collectors.DipendentiInCloud;
 /// <summary>
 /// Reads what I entered in Dipendenti in Cloud (overtime, permits, leave) from saved copies of
 /// its <c>attendance/justifications</c> response in <c>secrets/dic/</c>. The site has no API for
-/// employees, so the response is saved from the browser; nothing here signs in or calls the site.
+/// employees, so <see cref="DipendentiInCloudBrowser"/> saves a copy of what the page loads;
+/// copies saved by hand from the browser's network panel work too.
 /// An entry is a request until the administration confirms it at month end; both count as
 /// entered, and the title says which.
 /// </summary>
@@ -22,6 +23,9 @@ public sealed class DipendentiInCloudCollector : ICollector
     private const string FolderName = "dic";
     private const string TimestampFormat = "yyyy-MM-dd HH:mm:ss";
 
+    /// <summary>A copy this recent is not fetched again, so repeated runs do not keep opening the window.</summary>
+    private static readonly TimeSpan FreshFor = TimeSpan.FromMinutes(30);
+
     public string Name => SourceName;
 
     public async IAsyncEnumerable<ActivityRecord> CollectAsync(
@@ -30,8 +34,22 @@ public sealed class DipendentiInCloudCollector : ICollector
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var folder = Path.Combine(SecretsFolder.Locate(), FolderName);
-        if (!Directory.Exists(folder))
-            throw new DirectoryNotFoundException($"secrets/{FolderName} not found: save the justifications response there.");
+        Directory.CreateDirectory(folder);
+
+        // Stale data is the dangerous case (an entry made since looks missing), so the copy is
+        // refreshed unless one was saved moments ago. If that fails, older copies still answer.
+        var lastSaved = new DirectoryInfo(folder).EnumerateFiles().Select(f => f.LastWriteTimeUtc).DefaultIfEmpty(DateTime.MinValue).Max();
+        if (DateTime.UtcNow - lastSaved > FreshFor)
+        {
+            try
+            {
+                await DipendentiInCloudBrowser.SaveCurrentEntriesAsync(folder, cancellationToken);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                Console.Error.WriteLine($"  {Name}: could not refresh from the site, using saved copies ({e.Message.Split('\n')[0]})");
+            }
+        }
 
         // Saved copies overlap (one per week, each covering the visible month), so an entry is
         // taken from the newest file that has it: that one carries its current state.
