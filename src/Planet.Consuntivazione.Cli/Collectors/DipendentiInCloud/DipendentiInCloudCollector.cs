@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Planet.Consuntivazione.Activities;
 using Planet.Consuntivazione.Secrets;
 
@@ -71,9 +72,22 @@ public sealed class DipendentiInCloudCollector : ICollector
 
                 files++;
                 newest = file.LastWriteTime;
+
+                var inFile = new Dictionary<long, ActivityRecord>();
                 foreach (var item in justifications.EnumerateArray())
                     if (RecordOf(item) is { } record)
-                        entries[item.GetProperty("id").GetInt64()] = record;
+                        inFile[item.GetProperty("id").GetInt64()] = record;
+
+                // A newer copy is the whole truth for the days it covers: an entry deleted or
+                // replaced on the site is simply absent from it, so older copies must not bring
+                // it back. The covered days come from the saved request address, or failing
+                // that from the entries themselves.
+                if ((CoveredDays(text) ?? SpanOf(inFile.Values)) is var (first, last))
+                    foreach (var stale in entries.Where(e => DayOf(e.Value) >= first && DayOf(e.Value) <= last).Select(e => e.Key).ToList())
+                        entries.Remove(stale);
+
+                foreach (var (id, record) in inFile)
+                    entries[id] = record;
             }
         }
 
@@ -105,6 +119,22 @@ public sealed class DipendentiInCloudCollector : ICollector
         document = null!;
         return false;
     }
+
+    private static DateOnly DayOf(ActivityRecord record) => DateOnly.FromDateTime(record.Start.LocalDateTime);
+
+    /// <summary>The days named by <c>date_from</c> and <c>date_to</c> in the request address on the file's first line, if it has one.</summary>
+    private static (DateOnly First, DateOnly Last)? CoveredDays(string text)
+    {
+        var address = text[..Math.Max(0, text.IndexOf('{'))];
+        var match = Regex.Match(address, @"date_from=(\d{4}-\d{2}-\d{2}).*date_to=(\d{4}-\d{2}-\d{2})");
+        return match.Success
+            ? (DateOnly.ParseExact(match.Groups[1].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture),
+               DateOnly.ParseExact(match.Groups[2].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture))
+            : null;
+    }
+
+    private static (DateOnly First, DateOnly Last)? SpanOf(IReadOnlyCollection<ActivityRecord> records) =>
+        records.Count == 0 ? null : (records.Min(DayOf), records.Max(DayOf));
 
     private ActivityRecord? RecordOf(JsonElement item)
     {

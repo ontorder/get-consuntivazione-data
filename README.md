@@ -72,7 +72,8 @@ Needed back: application (client) ID and tenant ID.
 - [x] Outlook mail collector: sent and received, all folders and subfolders except Deleted Items, Junk, Drafts; subject, other party and folder path only
 - [ ] Teams, SharePoint, Excel collectors
 - [x] Dipendenti in Cloud reader (`Collectors/DipendentiInCloud`, source `dic`): reads saved copies of the `attendance/justifications` response from `secrets/dic/`; the hours table gains `Entered` and `Entered - Overtime`
-- [ ] Dipendenti in Cloud: fetch the response without saving it by hand (tool-owned browser window with a kept sign-in?)
+- [x] Dipendenti in Cloud fetch (`DipendentiInCloudBrowser`, Playwright driving the installed Edge): the tool's own window with a profile in `secrets/dic-browser-profile`, sign-in typed once; saves what the calendar page loads into `secrets/dic/`; runs when the newest copy is older than 30 min; covers the month the page shows (the current one)
+- [ ] Dipendenti in Cloud: fetch a chosen month (today only the current month's view is saved)
 - [ ] Dipendenti in Cloud: take the standard day, working days and holidays from the `attendance/timetables` response instead of `secrets/workday.json`
 - [ ] Write notes back to Kimai (only after reviewing the draft)
 
