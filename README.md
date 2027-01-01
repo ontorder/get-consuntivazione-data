@@ -24,7 +24,7 @@ No arguments = current week from Monday. Collectors are registered in `CliEntry/
 | Source | Access | Needs | Status |
 |---|---|---|---|
 | ATG | Read XML directly: `oh.xml` defines terms and hierarchies; folder per hierarchy id with `0.xml`, `1.xml`...; `<record inizio fine>comment</record>`, local time, empty `fine` = running | `secrets/atg.json` (`path`) | reading works |
-| Git / GitHub (Planetsite org) | Commits: local clones under `E:\GIT`. Issues, PRs, discussions: GitHub API | `secrets/git.json`; `secrets/github.json` and `gh` (signed in) for the GitHub part | commits, issues, PRs, discussions work; projects todo |
+| Git / GitHub (Planetsite org) | Commits: local clones under `E:\GIT`. Issues, PRs, discussions: GitHub API | `secrets/git.json`; `secrets/github.json` and `gh` (signed in) for the GitHub part | commits, issues, PRs, discussions, project boards work |
 | Kimai (intranet.planetsite.it) | REST API: read timesheets, later `PATCH` description | `secrets/kimai.json` (`apikey`, `url`) | reading works; writing todo |
 | Outlook | Microsoft Graph: sent mail, `calendarView` | Entra app (below) | see todo |
 | Teams | Graph: chats (`Chat.Read`), channels (`ChannelMessage.Read.All`) | Entra app | blocked on admin |
@@ -59,7 +59,8 @@ Needed back: application (client) ID and tenant ID.
 - [x] Git commit collector over local clones (`Collectors/Git`, `secrets/git.json`): all branches, every clone under the root, each commit once by hash, category `owner/name@branch`; stashes are not commits
 - [x] `gh auth login` (signed in, scopes `repo`, `read:org`)
 - [x] GitHub collector through `gh` (`Collectors/GitHub`, owners in `secrets/github.json`): issues, PRs and discussions that involve me; opened, comments, replies, reviews, closed, merged; titles only
-- [ ] GitHub projects (boards)
+- [x] GitHub project boards (`github-boards`, needs `gh auth refresh -s read:project`): every board of the owners in `secrets/github.json`, so a new year's board needs no setting; cards added, moved to another column, drafts edited or turned into issues. GitHub keeps only the time of a card's last move. Changes to a linked issue come from `github`, not from here
+- [x] Board state: my cards that sit today in a "being worked on" column (names in `secrets/github.json`, `boardColumnsInProgress`, since every board names its columns its own way) come out as records at the start of the range, category `<board> / now`, title `... in <column> since <date>`. They describe today even when the range is an older week. A new board with new column names needs them added to the setting
 - [x] Kimai collector, read only (`Collectors/Kimai`, config in `secrets/kimai.json`, API description in `secrets/swagger.json`)
 - [ ] Weekly report: merge timeline, group by day and category
 - [x] Hours table: `--hours` prints per-day ATG work vs Kimai, shows a difference only above 3 min (smaller ones are rounding noise); the Overtime column is ATG work minus the standard day from `secrets/workday.json` (8 h, empty under 10 min), i.e. what to enter in Dipendenti in Cloud

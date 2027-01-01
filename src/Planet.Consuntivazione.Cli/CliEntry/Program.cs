@@ -20,7 +20,7 @@ using Planet.Consuntivazione.Weeks;
 // Writes one JSON record per line to stdout, ordered by start time.
 
 // Collectors get registered here as they are written.
-ICollector[] collectors = [new AtgCollector(), new KimaiCollector(), new DipendentiInCloudCollector(), new GitCommitCollector(), new GitHubCollector(), new OutlookMailCollector(), new OutlookCalendarCollector()];
+ICollector[] collectors = [new AtgCollector(), new KimaiCollector(), new DipendentiInCloudCollector(), new GitCommitCollector(), new GitHubCollector(), new GitHubBoardCollector(), new OutlookMailCollector(), new OutlookCalendarCollector()];
 
 var today = DateOnly.FromDateTime(DateTime.Now);
 var (from, to) = RangeOf(WorkWeek.Containing(today));
