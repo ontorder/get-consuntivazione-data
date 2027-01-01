@@ -1,0 +1,117 @@
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using Planet.Consuntivazione.Activities;
+using Planet.Consuntivazione.Secrets;
+
+namespace Planet.Consuntivazione.Collectors.DipendentiInCloud;
+
+/// <summary>
+/// Reads what I entered in Dipendenti in Cloud (overtime, permits, leave) from saved copies of
+/// its <c>attendance/justifications</c> response in <c>secrets/dic/</c>. The site has no API for
+/// employees, so the response is saved from the browser; nothing here signs in or calls the site.
+/// An entry is a request until the administration confirms it at month end; both count as
+/// entered, and the title says which.
+/// </summary>
+public sealed class DipendentiInCloudCollector : ICollector
+{
+    public const string SourceName = "dic";
+    public const string OvertimeCategory = "overtime";
+    public const string PendingMark = "pending";
+
+    private const string FolderName = "dic";
+    private const string TimestampFormat = "yyyy-MM-dd HH:mm:ss";
+
+    public string Name => SourceName;
+
+    public async IAsyncEnumerable<ActivityRecord> CollectAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var folder = Path.Combine(SecretsFolder.Locate(), FolderName);
+        if (!Directory.Exists(folder))
+            throw new DirectoryNotFoundException($"secrets/{FolderName} not found: save the justifications response there.");
+
+        // Saved copies overlap (one per week, each covering the visible month), so an entry is
+        // taken from the newest file that has it: that one carries its current state.
+        var entries = new Dictionary<long, ActivityRecord>();
+        DateTime? newest = null;
+        var files = 0;
+
+        foreach (var file in new DirectoryInfo(folder).EnumerateFiles().OrderBy(f => f.LastWriteTimeUtc))
+        {
+            var text = await File.ReadAllTextAsync(file.FullName, cancellationToken);
+            if (!TryParse(text, out var document))
+                continue;
+
+            using (document)
+            {
+                if (!document.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object
+                    || !data.TryGetProperty("justifications", out var justifications))
+                    continue; // another saved response, e.g. timetables
+
+                files++;
+                newest = file.LastWriteTime;
+                foreach (var item in justifications.EnumerateArray())
+                    if (RecordOf(item) is { } record)
+                        entries[item.GetProperty("id").GetInt64()] = record;
+            }
+        }
+
+        if (files == 0)
+            throw new InvalidDataException($"secrets/{FolderName} holds no saved justifications response.");
+
+        // The data is only as fresh as the last save; an entry made after it looks missing.
+        Console.Error.WriteLine($"  {Name}: {files} saved response(s), newest from {newest:yyyy-MM-dd HH:mm}");
+
+        foreach (var record in entries.Values.Where(r => r.Start >= from && r.Start < to).OrderBy(r => r.Start))
+            yield return record;
+    }
+
+    /// <summary>A file saved from the browser's network panel may start with a line holding the request address.</summary>
+    private static bool TryParse(string text, out JsonDocument document)
+    {
+        var start = text.IndexOf('{');
+        if (start >= 0)
+        {
+            try
+            {
+                document = JsonDocument.Parse(text.AsMemory(start));
+                return true;
+            }
+            catch (JsonException)
+            {
+            }
+        }
+        document = null!;
+        return false;
+    }
+
+    private ActivityRecord? RecordOf(JsonElement item)
+    {
+        // A request not yet confirmed has its times in the pending fields and none in the others.
+        var pending = Text(item, "time_start") is null;
+        var start = Text(item, pending ? "pending_time_start" : "time_start");
+        var end = Text(item, pending ? "pending_time_end" : "time_end");
+        if (start is null || end is null)
+            return null;
+
+        return new ActivityRecord(
+            Source: Name,
+            Start: Local(start),
+            End: Local(end),
+            Category: $"{Text(item, "category")} / {Text(item, "name")}",
+            Title: pending ? $"{PendingMark} ({Text(item, "status")})" : Text(item, "status") ?? "",
+            Url: null);
+    }
+
+    private static string? Text(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static DateTimeOffset Local(string timestamp)
+    {
+        var local = DateTime.ParseExact(timestamp, TimestampFormat, CultureInfo.InvariantCulture);
+        return new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
+    }
+}

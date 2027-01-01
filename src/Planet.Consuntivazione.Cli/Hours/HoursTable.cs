@@ -1,6 +1,7 @@
 using System.Globalization;
 using Planet.Consuntivazione.Activities;
 using Planet.Consuntivazione.Collectors.Atg;
+using Planet.Consuntivazione.Collectors.DipendentiInCloud;
 using Planet.Consuntivazione.Collectors.Kimai;
 
 namespace Planet.Consuntivazione.Hours;
@@ -20,12 +21,16 @@ public static class HoursTable
         var atgWork = records.Where(r => r.Source == AtgCollector.SourceName && AtgWorkRule.IsWork(r.Category)).ToList();
         var kimai = records.Where(r => r.Source == KimaiCollector.SourceName).ToList();
 
+        var entered = records.Where(r => r.Source == DipendentiInCloudCollector.SourceName).ToList();
         var workDay = WorkDaySettings.Load();
 
-        output.WriteLine("| Day | ATG work | Kimai | Kimai - ATG | Overtime |");
-        output.WriteLine("|---|---:|---:|---:|---:|");
+        // Without Dipendenti in Cloud data the last two columns would read as "nothing entered".
+        var withEntered = entered.Count > 0;
+        output.WriteLine("| Day | ATG work | Kimai | Kimai - ATG | Overtime |" + (withEntered ? " Entered | Entered - Overtime |" : ""));
+        output.WriteLine("|---|---:|---:|---:|---:|" + (withEntered ? "---:|---:|" : ""));
 
-        TimeSpan atgTotal = default, kimaiTotal = default, overtimeTotal = default;
+        TimeSpan atgTotal = default, kimaiTotal = default, overtimeTotal = default, enteredTotal = default;
+        var anyPending = false;
         for (var day = DateOnly.FromDateTime(from.LocalDateTime); day < DateOnly.FromDateTime(to.LocalDateTime.AddTicks(-1)).AddDays(1); day = day.AddDays(1))
         {
             var atg = SumOn(atgWork, day);
@@ -36,16 +41,37 @@ public static class HoursTable
             atgTotal += atg;
             kimaiTotal += kim;
 
-            // Overtime is what Dipendenti in Cloud needs entered: Kimai against the standard day.
-            // A day with nothing in Kimai yet (today, usually) has no figure rather than "-8:00".
-            var overtime = kim == default ? default : kim - workDay.StandardDay;
+
+            // Overtime is what Dipendenti in Cloud needs entered: ATG, the reference for durations,
+            // against the standard day. A day with no ATG work has no figure rather than "-8:00".
+            var overtime = atg == default ? default : atg - workDay.StandardDay;
             if (overtime.Duration() < workDay.OvertimeThreshold)
                 overtime = default;
             overtimeTotal += overtime;
 
-            output.WriteLine($"| {day.ToString("ddd yyyy-MM-dd", CultureInfo.InvariantCulture)} | {Format(atg)} | {Format(kim)} | {FormatDiff(kim - atg)} | {FormatOvertime(overtime)} |");
+            var line = $"| {day.ToString("ddd yyyy-MM-dd", CultureInfo.InvariantCulture)} | {Format(atg)} | {Format(kim)} | {FormatDiff(kim - atg)} | {FormatOvertime(overtime)} |";
+            if (withEntered)
+            {
+                // Overtime adds to the standard day; anything else (permit, leave) takes from it.
+                var onDay = entered.Where(r => DateOnly.FromDateTime(r.Start.LocalDateTime) == day).ToList();
+                var enteredOnDay = onDay.Aggregate(TimeSpan.Zero, (sum, r) =>
+                    r.Category!.StartsWith(DipendentiInCloudCollector.OvertimeCategory, StringComparison.Ordinal) ? sum + r.Duration!.Value : sum - r.Duration!.Value);
+                var pending = onDay.Any(r => r.Title.StartsWith(DipendentiInCloudCollector.PendingMark, StringComparison.Ordinal));
+                anyPending |= pending;
+                enteredTotal += enteredOnDay;
+
+                line += $" {FormatOvertime(enteredOnDay)}{(pending ? "*" : "")} | {FormatDiff(enteredOnDay - overtime)} |";
+            }
+            output.WriteLine(line);
         }
-        output.WriteLine($"| **Total** | {Format(atgTotal)} | {Format(kimaiTotal)} | {FormatDiff(kimaiTotal - atgTotal)} | {FormatOvertime(overtimeTotal)} |");
+        output.WriteLine($"| **Total** | {Format(atgTotal)} | {Format(kimaiTotal)} | {FormatDiff(kimaiTotal - atgTotal)} | {FormatOvertime(overtimeTotal)} |"
+            + (withEntered ? $" {FormatOvertime(enteredTotal)} | {FormatDiff(enteredTotal - overtimeTotal)} |" : ""));
+
+        if (anyPending)
+        {
+            output.WriteLine();
+            output.WriteLine("\\* entered, waiting for confirmation by the administration.");
+        }
 
         var running = atgWork.Concat(kimai).Where(r => r.End is null).ToList();
         if (running.Count > 0)
